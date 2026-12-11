@@ -4,8 +4,6 @@ import re
 
 from conftest import NotesPage
 from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.support.ui import WebDriverWait
 
 
 # ---------- Page content ----------
@@ -47,8 +45,7 @@ def test_07_add_note_appears_in_list(page, note):
 
 
 def test_08_add_note_with_enter_key(page, note):
-    page.box.send_keys(note, Keys.ENTER)
-    WebDriverWait(page.driver, 15).until(lambda d: note in d.page_source)
+    page.add_with_enter(note)
     assert note in page.texts
 
 

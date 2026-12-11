@@ -5,8 +5,10 @@ import uuid
 
 import pytest
 from selenium import webdriver
+from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 
 BASE_URL = os.getenv("BASE_URL", "http://localhost:8082").rstrip("/")
@@ -50,27 +52,26 @@ class NotesPage:
         heading = self.driver.find_element(By.TAG_NAME, "h3").text
         return int(heading.split("(")[1].rstrip(")"))
 
-    def _wait_for_reload(self, old):
-        # The old page's element disappears once the new page has loaded.
-        WebDriverWait(self.driver, 15).until(lambda d: self._is_gone(old))
-        WebDriverWait(self.driver, 15).until(
-            lambda d: d.execute_script("return document.readyState") == "complete")
+    def _after_reload(self, action):
+        """Do something that reloads the page, and wait until the new page is ready.
 
-    @staticmethod
-    def _is_gone(element):
-        from selenium.common.exceptions import StaleElementReferenceException
-        try:
-            element.is_enabled()
-            return False
-        except StaleElementReferenceException:
-            return True
+        The mark is lost when the new page loads. Errors while Chrome is between
+        two pages are expected, so they are ignored until the time limit.
+        """
+        self.driver.execute_script("window.oldPage = true")
+        action()
+        WebDriverWait(self.driver, 20, ignored_exceptions=[WebDriverException]).until(
+            lambda d: d.execute_script(
+                "return !window.oldPage && document.readyState === 'complete'"))
 
     def add(self, text):
-        old = self.driver.find_element(By.TAG_NAME, "html")
         self.box.clear()
         self.box.send_keys(text)
-        self.add_button.click()
-        self._wait_for_reload(old)
+        self._after_reload(self.add_button.click)
+
+    def add_with_enter(self, text):
+        self.box.send_keys(text)
+        self._after_reload(lambda: self.box.send_keys(Keys.ENTER))
 
     def item(self, text):
         for li in self.driver.find_elements(By.CSS_SELECTOR, "li.note"):
@@ -79,9 +80,7 @@ class NotesPage:
         raise AssertionError(f"note not found on the page: {text!r}")
 
     def delete(self, text):
-        old = self.driver.find_element(By.TAG_NAME, "html")
-        self.item(text).find_element(By.CLASS_NAME, "delete").click()
-        self._wait_for_reload(old)
+        self._after_reload(self.item(text).find_element(By.CLASS_NAME, "delete").click)
 
 
 @pytest.fixture(scope="session")
